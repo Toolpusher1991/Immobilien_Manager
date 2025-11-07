@@ -1,0 +1,228 @@
+// Prisma Schema für Immobilien Management System
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String         @id @default(uuid())
+  email               String         @unique
+  password            String
+  firstName           String
+  lastName            String
+  company             String?        // Immobilienfirma
+  phoneNumber         String?
+  address             String?
+  role                String         @default("USER") // ADMIN, PROPERTY_MANAGER, OWNER, TENANT
+  isActive            Boolean        @default(true)
+  
+  // User Approval Workflow
+  approvalStatus      String         @default("APPROVED") // APPROVED, PENDING, REJECTED
+  approvedBy          String?
+  approvedByUser      User?          @relation("UserApprovals", fields: [approvedBy], references: [id], onDelete: SetNull)
+  approvedAt          DateTime?
+  rejectionReason     String?
+  
+  // Security Fields
+  loginAttempts       Int            @default(0)
+  lockedUntil         DateTime?
+  lastLoginAttempt    DateTime?
+  lastPasswordChange  DateTime?
+  
+  // Email & Password Reset
+  emailVerified       Boolean        @default(false)
+  emailVerifyToken    String?
+  passwordResetToken  String?
+  passwordResetExpiry DateTime?
+  
+  // Timestamps
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  
+  // Relations
+  refreshTokens       RefreshToken[]
+  approvedUsers       User[]         @relation("UserApprovals")
+  ownedProperties     Property[]     @relation("PropertyOwner")
+  managedProperties   Property[]     @relation("PropertyManager")
+  tenantContracts     Contract[]     @relation("ContractTenant")
+  documents           Document[]
+  maintenanceRequests MaintenanceRequest[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("refresh_tokens")
+}
+
+model PasswordResetRequest {
+  id          String    @id @default(uuid())
+  email       String
+  userId      String?
+  status      String    @default("PENDING") // PENDING, RESOLVED, CANCELLED
+  resolvedBy  String?
+  resolvedAt  DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("password_reset_requests")
+}
+
+model Property {
+  id                  String    @id @default(uuid())
+  address             String
+  city                String
+  postalCode          String
+  country             String    @default("Germany")
+  propertyType        String    // Wohnung, Haus, Gewerbe, Büro, Lager
+  size                Float     // Quadratmeter
+  rooms               Int?
+  bathrooms           Int?
+  parkingSpaces       Int?
+  balcony             Boolean   @default(false)
+  elevator            Boolean   @default(false)
+  garden              Boolean   @default(false)
+  buildYear           Int?
+  lastRenovation      Int?
+  energyClass         String?   // A+, A, B, C, D, E, F, G, H
+  heatingType         String?   // Gas, Öl, Fernwärme, Wärmepumpe
+  
+  // Finanzen
+  purchasePrice       Float?
+  currentValue        Float?
+  monthlyRent         Float?
+  operatingCosts      Float?    // Nebenkosten
+  
+  // Status
+  status              String    @default("AVAILABLE") // AVAILABLE, RENTED, SOLD, MAINTENANCE
+  isActive            Boolean   @default(true)
+  
+  // Owner & Manager
+  ownerId             String
+  owner               User      @relation("PropertyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  managerId           String?
+  manager             User?     @relation("PropertyManager", fields: [managerId], references: [id], onDelete: SetNull)
+  
+  // Description
+  description         String?
+  features            String?   // JSON String mit Features
+  
+  // Timestamps
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  
+  // Relations
+  contracts           Contract[]
+  documents           Document[]
+  maintenanceRequests MaintenanceRequest[]
+  images              PropertyImage[]
+
+  @@map("properties")
+}
+
+model PropertyImage {
+  id          String    @id @default(uuid())
+  propertyId  String
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  url         String
+  title       String?
+  isPrimary   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@map("property_images")
+}
+
+model Contract {
+  id              String    @id @default(uuid())
+  propertyId      String
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  
+  tenantId        String
+  tenant          User      @relation("ContractTenant", fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  // Contract Details
+  startDate       DateTime
+  endDate         DateTime?
+  rent            Float     // Kaltmiete
+  deposit         Float     // Kaution
+  operatingCosts  Float?    // Nebenkosten
+  
+  // Status
+  status          String    @default("ACTIVE") // ACTIVE, TERMINATED, EXPIRED
+  contractType    String    // Unbefristet, Befristet
+  
+  // Documents
+  contractFile    String?   // Link to PDF
+  notes           String?
+  
+  // Timestamps
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("contracts")
+}
+
+model MaintenanceRequest {
+  id              String    @id @default(uuid())
+  propertyId      String
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  
+  requesterId     String
+  requester       User      @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String
+  category        String    // Heizung, Sanitär, Elektrik, Sonstiges
+  priority        String    @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  status          String    @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  
+  // Costs
+  estimatedCost   Float?
+  actualCost      Float?
+  
+  // Resolution
+  resolvedBy      String?
+  resolvedAt      DateTime?
+  resolution      String?
+  
+  // Timestamps
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("maintenance_requests")
+}
+
+model Document {
+  id          String    @id @default(uuid())
+  propertyId  String?
+  property    Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  
+  uploadedBy  String
+  user        User      @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+  
+  title       String
+  description String?
+  fileUrl     String
+  fileType    String    // PDF, Image, etc.
+  fileSize    Int       // in bytes
+  category    String    // Vertrag, Rechnung, Grundriss, Sonstiges
+  
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("documents")
+}

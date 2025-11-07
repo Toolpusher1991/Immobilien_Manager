@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+package-lock.json
+*.log
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Database
+*.db
+*.sqlite
+
+# Uploads
+uploads/
+backend/uploads/
+
+# Logs
+logs/
+backend/logs/
+*.log
+
+# Prisma
+backend/prisma/migrations/*
+!backend/prisma/migrations/.gitkeep
